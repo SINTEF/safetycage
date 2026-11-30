@@ -7,15 +7,35 @@ import pytest
 pytest.importorskip("sklearn")
 
 from experiments.shift import score_group, upsert_records, write_compare  # noqa: E402
+from safetycage.safetycage import SafetyCage  # noqa: E402
 
-# low score = suspicious, as for a cage with leq=True
+
+class LowIsSuspicious:
+    """Borrows SafetyCage's flag/roc_curve/auroc; low score = suspicious (leq=True)."""
+    leq = True
+    flag, roc_curve, auroc = SafetyCage.flag, SafetyCage.roc_curve, SafetyCage.auroc
+
+
+class HighIsSuspicious(LowIsSuspicious):
+    leq = False
+
+
+class NoLeq:
+    """Like SPARDACUS: no leq attribute, its own flag(); low score = suspicious."""
+    roc_curve, auroc = SafetyCage.roc_curve, SafetyCage.auroc
+
+    def flag(self, statistics, threshold=None):
+        return np.asarray(statistics) <= threshold
+
+
+LOW = LowIsSuspicious()
 SCORES = np.array([0.1, 0.9, 0.2, 0.8, 0.7])
 
 
 def test_score_group_counts():
     incorrect = np.array([1, 1, 0, 0, 0])
     flagged = np.array([1, 0, 1, 0, 0], bool)
-    r = score_group(incorrect, flagged, SCORES, leq=True)
+    r = score_group(incorrect, flagged, SCORES, LOW)
     assert (r["TP"], r["FN"], r["FP"], r["TN"]) == (1, 1, 1, 2)
     assert r["n"] == 5
     assert r["recall"] == 0.5 and r["specificity"] == pytest.approx(2 / 3)
@@ -28,25 +48,32 @@ def test_score_group_auroc_follows_leq():
     incorrect = np.array([1, 0, 1, 0])
     scores = np.array([0.1, 0.9, 0.2, 0.8])  # wrong ones score low
     flagged = np.array([1, 0, 1, 0], bool)
-    assert score_group(incorrect, flagged, scores, leq=True)["AUROC"] == 1.0
-    assert score_group(incorrect, flagged, scores, leq=False)["AUROC"] == 0.0
+    assert score_group(incorrect, flagged, scores, LOW)["AUROC"] == 1.0
+    assert score_group(incorrect, flagged, scores, HighIsSuspicious())["AUROC"] == 0.0
+
+
+def test_score_group_works_without_leq():
+    incorrect = np.array([1, 0, 1, 0])
+    scores = np.array([0.1, 0.9, 0.2, 0.8])
+    flagged = np.array([1, 0, 1, 0], bool)
+    assert score_group(incorrect, flagged, scores, NoLeq())["AUROC"] == 1.0
 
 
 def test_score_group_all_wrong():
-    r = score_group(np.ones(4, int), np.array([1, 1, 0, 0], bool), SCORES[:4], leq=True)
+    r = score_group(np.ones(4, int), np.array([1, 1, 0, 0], bool), SCORES[:4], LOW)
     assert r["recall"] == 0.5 and r["TN"] == 0 and r["FP"] == 0 and r["accuracy"] == 0.0
     assert r["specificity"] is None and r["precision"] is None
     assert r["MCC"] is None and r["AUROC"] is None
 
 
 def test_score_group_all_right():
-    r = score_group(np.zeros(4, int), np.array([1, 0, 0, 0], bool), SCORES[:4], leq=True)
+    r = score_group(np.zeros(4, int), np.array([1, 0, 0, 0], bool), SCORES[:4], LOW)
     assert r["specificity"] == 0.75 and r["TP"] == 0 and r["FN"] == 0
     assert r["recall"] is None and r["MCC"] is None and r["AUROC"] is None
 
 
 def test_score_group_values_are_json_types():
-    r = score_group(np.array([1, 0, 1]), np.array([1, 0, 0], bool), SCORES[:3], leq=True)
+    r = score_group(np.array([1, 0, 1]), np.array([1, 0, 0], bool), SCORES[:3], LOW)
     json.dumps(r)  # numpy scalars would raise TypeError
     assert all(type(r[k]) is int for k in ("n", "TP", "FP", "FN", "TN"))
 

@@ -30,7 +30,6 @@ from datetime import datetime
 from pathlib import Path
 
 import numpy as np
-from sklearn.metrics import roc_auc_score
 
 from safetycage.utils.metrics import MCC, calculate_confusion_rates, precision, recall, specificity
 
@@ -51,14 +50,16 @@ COMPARE_METRICS = ("recall", "specificity", "MCC", "accuracy")
 GROUP_ORDER = ["clean"] + [f"{kind}/{s}" for kind in DAMAGES for s in range(1, 6)] + list(OUTSIDE)
 
 
-def score_group(incorrect: np.ndarray, flagged: np.ndarray, scores: np.ndarray, leq: bool) -> dict:
+def score_group(incorrect: np.ndarray, flagged: np.ndarray, scores: np.ndarray, cage) -> dict:
     """Confusion-matrix counts and metrics for one group of images.
 
     Args:
         incorrect: 1 where the model's prediction is wrong, 0 where it is right.
         flagged: True where the cage flagged the sample.
         scores: The cage's statistics, used for AUROC.
-        leq: The cage's ``leq``: True if low scores mean "suspicious".
+        cage: The fitted cage. AUROC comes from its own ``auroc()``, which
+            sweeps its ``flag()``, so it is right whichever direction the
+            cage flags in (SPARDACUS has no ``leq``).
 
     Returns:
         dict with ``n``, ``accuracy``, ``flagged_share``, ``TP``, ``FP``,
@@ -87,7 +88,7 @@ def score_group(incorrect: np.ndarray, flagged: np.ndarray, scores: np.ndarray, 
         "specificity": metric(specificity, has_right),
         "precision": metric(precision, both),
         "MCC": metric(MCC, both),
-        "AUROC": float(roc_auc_score(incorrect, -scores if leq else scores)) if both else None,
+        "AUROC": float(cage.auroc(y_true=incorrect, y_pred=scores)) if both else None,
     }
 
 
@@ -198,7 +199,7 @@ def run_shift_experiment(pipeline, safetycage, seed, device="cpu", cage_kwargs=N
             "seed": int(seed),
             "group": group,
             "threshold": float(cage.threshold),
-            **score_group(incorrect, flagged, scores, cage.leq),
+            **score_group(incorrect, flagged, scores, cage),
         })
     return records
 
