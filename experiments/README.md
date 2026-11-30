@@ -91,6 +91,82 @@ loading its checkpoint. Not persisted to disk — retrained again on every
 call. Useful for checking a cage method against a newly initialized model
 rather than the one checkpoint already on disk.
 
+## Distribution shift
+
+`shift.py` asks what happens when the data drifts after a cage has been
+fitted. Each cage is fitted and given its threshold on clean data exactly as
+above (cage-train split, MCC on the cage-val split), then applied
+**unchanged** to:
+
+| Group | What it is | Labels |
+| --- | --- | --- |
+| `clean` | CIFAR-10's own 10 000 test images, never used by any model or cage | true labels |
+| `<damage>/<1-5>` | 1000 of those images (100 per class), damaged at strength 1 (mild) to 5 | true labels |
+| `svhn`, `cifar100`, `dtd` | 2000 images each from SVHN (house numbers), CIFAR-100 (other objects) and DTD (textures) | none |
+| `random_noise` | 1000 uniform random images | none |
+
+Damage types and strengths follow CIFAR-10-C (Hendrycks & Dietterich, 2019):
+
+| Damage | Strength 1 → 5 |
+| --- | --- |
+| `gaussian_noise` (std on [0, 1] pixels) | 0.04, 0.06, 0.08, 0.09, 0.10 |
+| `gaussian_blur` (sigma, pixels) | 0.4, 0.6, 0.7, 0.8, 1.0 |
+| `contrast` (scale around the image mean) | 0.75, 0.5, 0.4, 0.3, 0.15 |
+| `brightness` (added to HSV value) | 0.05, 0.1, 0.15, 0.2, 0.3 |
+| `jpeg` (quality) | 80, 65, 58, 50, 40 |
+| `pixelate` (downscale factor) | 0.95, 0.9, 0.85, 0.75, 0.65 |
+
+The datasets live in `examples/06-distribution-shift/shift_datasets.py`, and
+the matching tutorial is `examples/06-distribution-shift/tutorial.ipynb`.
+
+**Scoring.** For every image the question is "is the model's prediction
+wrong?". A flagged wrong prediction is a true positive, a flagged right one
+a false positive, an unflagged wrong one a false negative, an unflagged right
+one a true negative. Each group gets those four counts plus recall,
+specificity, precision, MCC, AUROC, the model's accuracy and the share
+flagged. Images from other datasets have no correct CIFAR-10 class, so every
+prediction on them counts as wrong: only recall (= share flagged) is defined
+there, and the other metrics are `null`. CIFAR-100 has a few classes close to
+CIFAR-10 ones (pickup truck, bus, streetcar, tractor next to truck and
+automobile); they are kept, so "pickup truck" predicted as "truck" counts as
+wrong.
+
+```bash
+# the CNN from examples/03-cifar10-cnn ('all' pipelines = cifar10)
+uv run python -m experiments.shift --pipeline cifar10 --safetycage all --seeds 0 1 2
+
+# frozen ConvNeXt-Tiny + trained head; must be named explicitly
+uv run python -m experiments.shift --pipeline convnext \
+    --safetycage msp doctor mahalanobis spardacus linear_probe random_baseline \
+    --seeds 0 1 2 --device mps
+```
+
+Results are upserted into `shift_results.json` (one record per pipeline,
+method, seed and group) and summarised in `shift_compare.md` (mean ± standard
+deviation over seeds). The first run downloads SVHN, CIFAR-100 and DTD
+(about 0.7 GB) into `examples/06-distribution-shift/data/`. CIFAR-100's
+server (cs.toronto.edu) can be very slow, around 50 KB/s.
+
+**Seeds** change the Gaussian-noise and random-noise draws and seed numpy's
+and torch's global generators before fitting. The fitted cages turn out to
+be deterministic on these pipelines, so most standard deviations are 0; the
+spread that remains comes from the noise draws.
+
+**The `convnext` pipeline** is a frozen ImageNet-pretrained ConvNeXt-Tiny
+(`convnext_tiny.fb_in22k_ft_in1k`) with a trained head 768 → 128 (ReLU) → 10;
+the cages read the 128 hidden units (`--pipeline-kwargs '{"layers": ["features"]}'`
+switches to the 768 backbone outputs). It needs the weights file: download
+`model.safetensors` from https://huggingface.co/timm/convnext_tiny.fb_in22k_ft_in1k
+and save it as
+`examples/06-distribution-shift/weights/convnext_tiny.fb_in22k_ft_in1k.safetensors`.
+CIFAR-10's training images 0–19 999 train the head, 20 000–29 999 fit the
+cage, 30 000–34 999 pick the threshold. The backbone runs at 160×160 pixels,
+about 60 ms per image on a CPU or 5 ms on an Apple GPU (`--device mps`);
+features are cached per image in `examples/06-distribution-shift/features/`,
+so this happens once. The head reaches 92.1 % test accuracy. RED is left out
+of the ConvNeXt runs: it fits a Gaussian process on the raw 3×32×32 inputs,
+which is slow at this size and not what this comparison is about.
+
 ## Adding a pipeline
 
 A "pipeline" bundles a dataset with the model trained on it, because the two

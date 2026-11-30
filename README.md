@@ -62,7 +62,7 @@ Some methods need extra dependencies, installed via `pip install safetycage[extr
 
 ## Tutorials & Examples
 
-To learn how to use safetycage, check out the [`examples/`](https://github.com/SINTEF/safetycage/tree/main/examples) directory in this repository. It contains complete integrations with runnable notebooks, including scripts to train models to test the safetycage methods on.
+To learn how to use safetycage, check out the [`examples/`](https://github.com/SINTEF/safetycage/tree/main/examples) directory in this repository. It contains complete integrations with runnable notebooks, including scripts to train models to test the safetycage methods on. `examples/06-distribution-shift/` shows how the methods behave when images are damaged or come from other datasets.
 
 ## Changelog
 See the [CHANGELOG.MD](https://github.com/SINTEF/safetycage/blob/main/CHANGELOG.md) for details on versioning.

@@ -20,6 +20,14 @@
   `class_weight` (default `"balanced"`), `include_prediction`,
   `max_iter`, `random_state`. New extra:
   `pip install safetycage[linearprobe]`.
+- Distribution-shift experiment (`experiments/shift.py`) and example
+  (`examples/06-distribution-shift/`): each cage is fitted on clean
+  CIFAR-10 and applied unchanged to damaged images (six CIFAR-10-C damage
+  types at five strengths) and to images from other datasets (SVHN,
+  CIFAR-100, DTD, random noise), reporting true/false positives and
+  negatives and metrics per group. Runs on the example CNN and on a new
+  `convnext` pipeline (frozen ConvNeXt-Tiny + trained head). Examples and
+  experiments only; the library is unchanged.
 
 ### Fix
 
