@@ -45,6 +45,8 @@ COMPARE_PATH = EXPERIMENTS_DIR / "shift_compare.md"
 LOGS_DIR = EXPERIMENTS_DIR / "logs"
 # Pipelines whose data module takes raw CIFAR-10 images; "all" means these.
 SHIFT_PIPELINES = ("cifar10",)
+# Cages that draw random numbers through their own random_state; the run seed sets it.
+SEEDED_CAGES = ("random_baseline",)
 # layers and config are part of the key, so a re-run with another layer choice
 # or other --cage-kwargs adds records instead of replacing the earlier ones.
 RECORD_KEY = ("pipeline", "method", "layers", "config", "seed", "group")
@@ -198,7 +200,11 @@ def run_shift_experiment(pipeline, safetycage, seed, device="cpu", cage_kwargs=N
 
     model_module, data_module = PIPELINES[pipeline](device=device, **(pipeline_kwargs or {}))
     cage_cls, default_kwargs = SAFETYCAGES[safetycage]
-    cage = cage_cls(model_module=model_module, data_module=data_module, **{**default_kwargs, **(cage_kwargs or {})})
+    kwargs = {**default_kwargs, **(cage_kwargs or {})}
+    if safetycage in SEEDED_CAGES:
+        # random by design: its own random_state would otherwise stay fixed across seeds
+        kwargs.setdefault("random_state", seed)
+    cage = cage_cls(model_module=model_module, data_module=data_module, **kwargs)
     cage.fit(find_threshold=True, metric_fn=MCC)
 
     records = []

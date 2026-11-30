@@ -147,10 +147,11 @@ deviation over seeds). The first run downloads SVHN, CIFAR-100 and DTD
 (about 0.7 GB) into `examples/06-distribution-shift/data/`. CIFAR-100's
 server (cs.toronto.edu) can be very slow, around 50 KB/s.
 
-**Seeds** change the Gaussian-noise and random-noise draws and seed numpy's
-and torch's global generators before fitting. The fitted cages turn out to
-be deterministic on these pipelines, so most standard deviations are 0; the
-spread that remains comes from the noise draws.
+**Seeds** change the Gaussian-noise and random-noise draws, the random
+baseline's own draws (its `random_state`), and seed numpy's and torch's
+global generators before fitting. The other cages turn out to be
+deterministic on these pipelines, so their standard deviations are mostly 0:
+their spread comes only from the noise draws.
 
 **The `convnext` pipeline** is a frozen ImageNet-pretrained ConvNeXt-Tiny
 (`convnext_tiny.fb_in22k_ft_in1k`) with a trained head 768 → 128 (ReLU) → 10;

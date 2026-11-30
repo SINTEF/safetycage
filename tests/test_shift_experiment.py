@@ -213,3 +213,15 @@ def test_write_compare_separates_layers_and_config(tmp_path):
     write_compare(records, path)
     header = next(line for line in path.read_text().splitlines() if line.startswith("| group"))
     assert header.count("MSP") == 3
+
+
+def test_random_baseline_follows_the_run_seed(stub):
+    from experiments.shift import run_shift_experiment
+
+    def flagged_on_clean(seed):
+        records = run_shift_experiment("stub", "random_baseline", seed=seed, groups=_stub_groups(0))
+        clean = next(r for r in records if r["group"] == "clean")
+        return clean["TP"], clean["FP"], clean["threshold"]
+
+    assert flagged_on_clean(0) == flagged_on_clean(0)
+    assert flagged_on_clean(0) != flagged_on_clean(1)
