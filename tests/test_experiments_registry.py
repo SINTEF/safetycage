@@ -85,3 +85,19 @@ def test_convnext_pipeline_splits():
     x_test = data_module.data_test[0]
     assert x_test.min() >= 0 and x_test.max() <= 1  # not normalized; the model module does that
     assert model_module.selected_layers == ["hidden"]
+
+
+def test_cifar10_pipeline_mahalanobis_runs():
+    # fc2 holds the 10 class scores. If it is also the module's last_layer,
+    # Mahalanobis runs its one-number test on a 10-number vector and crashes.
+    from experiments.registry import PIPELINES, SAFETYCAGES
+
+    model_module, data_module = PIPELINES["cifar10"]()
+    assert model_module.last_layer not in model_module.selected_layers
+    cls, kwargs = SAFETYCAGES["mahalanobis"]
+    cage = cls(model_module=model_module, data_module=data_module, **kwargs)
+    x, y = data_module.data_train
+    cage.fit(x=x[:2000], y=y[:2000])
+    x_val = data_module.data_val[0][:200]
+    pvalues = cage.predict(x_val, model_module._get_predictions(x_val))
+    assert pvalues.shape == (200,) and np.all((pvalues >= 0) & (pvalues <= 1))

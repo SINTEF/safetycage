@@ -264,8 +264,11 @@ def _cifar10_pipeline(device="cpu", retrain=False):
         model.load_state_dict(torch.load(checkpoint, map_location=device))
     model.to(device)
 
+    # fc2 holds the 10 class scores. last_layer=None stops Mahalanobis from
+    # treating it as a one-number output (its univariate test would crash on
+    # a 10-number vector), so fc2 gets the multivariate test like any layer.
     model_module = CNNModelModule(
-        selected_layers="fc2", use_onehot_encoder=False, model=model, device=device
+        selected_layers="fc2", use_onehot_encoder=False, model=model, device=device, last_layer=None
     )
 
     x_cage_train, x_cage_temp, y_cage_train, y_cage_temp = train_test_split(
