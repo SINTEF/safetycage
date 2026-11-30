@@ -37,6 +37,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from torchvision import datasets
 
 from safetycage.methods.doctor import DOCTOR
+from safetycage.methods.linear_probe import LinearProbe
 from safetycage.methods.mahalanobis import Mahalanobis
 from safetycage.methods.msp import MSP
 from safetycage.methods.random_baseline import RandomBaseline
@@ -299,4 +300,5 @@ SAFETYCAGES = {
         {"empirical": False, "test_type_within_layer": "chi2", "test_type_between_layers": None},
     ),
     "random_baseline": (RandomBaseline, {}),
+    "linear_probe": (LinearProbe, {}),
 }

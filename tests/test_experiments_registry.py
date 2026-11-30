@@ -46,3 +46,11 @@ def test_cifar10_model_cage_split_is_pinned():
     assert _sha256(y_model) == "b8a6062d8bac703511bd56b8d8d87c5e889eadc556833af681fe6b68bf75f1fb"
     assert _sha256(y_cage) == "c1a2927f565cf7cf2bac8720303099ceb0e862309e0dbec366c088dd1058b52f"
     assert _sha256(np.asarray(x_cage)) == "c1236c3a6d569531010883481ef1060ed00d6435ef7e5e9469666b238ea4cab1"
+
+
+def test_linear_probe_is_registered():
+    from experiments.registry import SAFETYCAGES
+    from safetycage.methods.linear_probe import LinearProbe
+
+    cls, kwargs = SAFETYCAGES["linear_probe"]
+    assert cls is LinearProbe and kwargs == {}

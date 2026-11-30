@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Feature
+
+- New method `LinearProbe` (`safetycage.methods.linear_probe`): a logistic
+  regression on the selected layers' activations that learns to predict
+  whether the model's prediction is wrong. It uses the same data pipeline
+  as `SPARDACUS` (samples split into correctly and incorrectly classified,
+  activations from `_get_activations`); each probe reads all selected
+  layers at once. `predict()` returns the
+  estimated probability that a prediction is wrong (higher is more
+  suspicious, `leq = False`). By default one probe is fitted per
+  predicted class (`per_class=True`, grouped as in `SPARDACUS`, with a
+  global probe as fallback for classes with fewer than
+  `minimum_sample_size` correct or incorrect samples), and each probe
+  picks its regularisation `C` by cross-validation on the fitting data
+  (`C="auto"`, candidates `Cs`, folds `cv`). Other options:
+  `class_weight` (default `"balanced"`), `include_prediction`,
+  `max_iter`, `random_state`. New extra:
+  `pip install safetycage[linearprobe]`.
+
 ### Fix
 
 - The docs build (GitHub Actions and Read the Docs) installed Python
