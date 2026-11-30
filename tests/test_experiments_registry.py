@@ -54,3 +54,34 @@ def test_linear_probe_is_registered():
 
     cls, kwargs = SAFETYCAGES["linear_probe"]
     assert cls is LinearProbe and kwargs == {}
+
+
+def test_convnext_registered_but_not_in_all():
+    from experiments.registry import DEFAULT_PIPELINES, PIPELINES
+
+    assert "convnext" in PIPELINES and "convnext" not in DEFAULT_PIPELINES
+    assert set(DEFAULT_PIPELINES) == {"mnist", "cifar10"}
+
+
+def test_cifar10_raw_format():
+    from experiments.registry import _cifar10_raw
+
+    x, y = _cifar10_raw(train=False)
+    assert x.shape == (10000, 32, 32, 3) and x.dtype == np.uint8
+    assert y.shape == (10000,) and y.dtype == np.int64
+
+
+CONVNEXT_WEIGHTS = EXAMPLES_DIR / "06-distribution-shift" / "weights" / "convnext_tiny.fb_in22k_ft_in1k.safetensors"
+
+
+@pytest.mark.skipif(not CONVNEXT_WEIGHTS.exists(), reason="ConvNeXt weights not present")
+def test_convnext_pipeline_splits():
+    pytest.importorskip("timm")
+    from experiments.registry import PIPELINES
+
+    model_module, data_module = PIPELINES["convnext"]()
+    sizes = [len(data_module.data_train[1]), len(data_module.data_val[1]), len(data_module.data_test[1])]
+    assert sizes == [10000, 5000, 10000]
+    x_test = data_module.data_test[0]
+    assert x_test.min() >= 0 and x_test.max() <= 1  # not normalized; the model module does that
+    assert model_module.selected_layers == ["hidden"]

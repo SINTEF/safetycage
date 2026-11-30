@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import accuracy_score, f1_score, matthews_corrcoef, precision_score, recall_score
 
-from experiments.registry import PIPELINES, SAFETYCAGES
+from experiments.registry import DEFAULT_PIPELINES, PIPELINES, SAFETYCAGES
 from experiments.results_store import flatten_metrics, save_result
 from safetycage.utils.metrics import MCC
 
@@ -185,7 +185,7 @@ def main():
     )
     parser.add_argument(
         "--pipeline", nargs="+", required=True,
-        help=f"Pipeline name(s), or 'all'. Registered: {sorted(PIPELINES)}",
+        help=f"Pipeline name(s), or 'all' ({', '.join(DEFAULT_PIPELINES)}). Registered: {sorted(PIPELINES)}",
     )
     parser.add_argument(
         "--safetycage", nargs="+", required=True,
@@ -207,7 +207,7 @@ def main():
     )
     args = parser.parse_args()
 
-    pipelines = sorted(PIPELINES) if args.pipeline == ["all"] else args.pipeline
+    pipelines = list(DEFAULT_PIPELINES) if args.pipeline == ["all"] else args.pipeline
     safetycages = sorted(SAFETYCAGES) if args.safetycage == ["all"] else args.safetycage
 
     for flag, names, registry in (("--pipeline", pipelines, PIPELINES), ("--safetycage", safetycages, SAFETYCAGES)):

@@ -283,11 +283,74 @@ def _cifar10_pipeline(device="cpu", retrain=False):
     return model_module, data_module
 
 
+def _cifar10_raw(train):
+    """CIFAR-10's own train or test split as raw uint8 (N, 32, 32, 3) images and int64 labels.
+
+    Read from examples/03-cifar10-cnn/data, so CIFAR-10 is downloaded only once.
+    """
+    dataset = datasets.CIFAR10(root=str(EXAMPLES_DIR / "03-cifar10-cnn" / "data"), train=train, download=True)
+    return np.asarray(dataset.data, dtype=np.uint8), np.asarray(dataset.targets, dtype=np.int64)
+
+
+def _convnext_pipeline(device="cpu", layers=("hidden",)):
+    """Frozen ImageNet-pretrained ConvNeXt-Tiny + trained 768 -> 128 -> 10 head on CIFAR-10.
+
+    Splits CIFAR-10's training set by index (torchvision keeps batches 1-5
+    in order): images 0-19 999 train the head, 20 000-29 999 fit the cage
+    (never seen by the head), 30 000-34 999 pick the threshold; the test
+    split is CIFAR-10's own. Needs the weights file described in
+    examples/06-distribution-shift/convnext.py. The first run computes
+    backbone features for every image (about 30 ms each on a CPU) and caches
+    them in examples/06-distribution-shift/features/.
+
+    Args:
+        device: Torch device for the backbone.
+        layers: Which of ``features`` (768) and ``hidden`` (128) safetycage reads.
+    """
+    example_dir = EXAMPLES_DIR / "06-distribution-shift"
+    sys.path.insert(0, str(EXAMPLES_DIR / "03-cifar10-cnn"))
+    sys.path.insert(0, str(example_dir))
+    from cifar10_datamodule import CIFAR10DataModule
+    from convnext import FeatureCache, MLPHead, load_backbone, train_head
+    from convnext_modelmodule import ConvNeXtModelModule
+
+    x_train_all, y_train_all = _cifar10_raw(train=True)
+    x_test, y_test = _cifar10_raw(train=False)
+    data_module = CIFAR10DataModule(
+        x_train=x_train_all[20000:30000], y_train=y_train_all[20000:30000],
+        x_val=x_train_all[30000:35000], y_val=y_train_all[30000:35000],
+        x_test=x_test, y_test=y_test,
+        normalize=False, device=device,
+    )
+
+    features = FeatureCache(load_backbone(), example_dir / "features", device=device)
+    checkpoint = example_dir / "convnext_head.pt"
+    if checkpoint.exists():
+        head = MLPHead()
+        head.load_state_dict(torch.load(checkpoint, map_location="cpu"))
+        head.eval()
+    else:
+        x_head, y_head = data_module._transform(x_train_all[:20000], y_train_all[:20000])
+        head = train_head(features(x_head), y_head)
+        torch.save(head.state_dict(), checkpoint)
+
+    model_module = ConvNeXtModelModule(
+        selected_layers=list(layers), use_onehot_encoder=False, model=head, features=features
+    )
+    return model_module, data_module
+
+
 # name -> factory(device, **kwargs) -> (model_module, data_module)
 PIPELINES = {
     "mnist": _mnist_pipeline,
     "cifar10": _cifar10_pipeline,
+    "convnext": _convnext_pipeline,
 }
+
+# What "--pipeline all" runs. convnext is left out: it needs a weights file
+# and about an hour of feature extraction on its first run, so it has to be
+# asked for by name.
+DEFAULT_PIPELINES = ("mnist", "cifar10")
 
 # name -> (SafetyCage subclass, default constructor kwargs)
 SAFETYCAGES = {
