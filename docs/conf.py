@@ -39,6 +39,8 @@ exclude_patterns = [
     "_build",
     # Working documents for agentic development, not user documentation.
     "superpowers/**",
+    # Design notes and investigations, also not user documentation.
+    "design/**",
 ]
 
 # RED needs torch and gpytorch (behind the `red` extra); SPARDACUS needs

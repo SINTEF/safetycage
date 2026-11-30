@@ -27,9 +27,9 @@ jobs:
         with:
           enable-cache: true
 
-      # pyproject pins requires-python to ==3.11.7, so uv must fetch that
-      # exact patch release rather than whatever 3.11.x the runner ships.
-      - run: uv python install 3.11.7
+      # pyproject requires Python >=3.13, newer than the runner may ship,
+      # so uv fetches a matching interpreter.
+      - run: uv python install 3.13
 
       # -W turns warnings into errors. Read the Docs deliberately builds
       # without it, so that a third-party intersphinx outage degrades some

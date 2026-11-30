@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Fix
+
+- The docs build (GitHub Actions and Read the Docs) installed Python
+  3.11.7, which `requires-python = ">=3.13"` rejects. Both now use 3.13.
+- The `SPARDACUS` API page was missing from the docs: the
+  `GaussianMixture | None` annotation crashed the import when the docs
+  build replaces scikit-learn with a placeholder. A malformed
+  `fastSPARDA` docstring is also fixed, and working notes in
+  `docs/design/` are kept out of the built docs.
+- Plain `pytest` failed to import the `experiments` package; the
+  repository root is now on the test path.
+
+### Dependencies
+
+- `numpy` and `scikit-learn` are no longer pinned to exact versions,
+  which blocked installing safetycage next to any package needing a
+  different version. They are now `numpy>=2.1,<3` and
+  `scikit-learn>=1.6`; the test suite passes at both minimums.
+  `uv.lock` still pins the exact versions used for development.
+
 ## v0.0.67 (16/10/2026)
 
 ### Fix

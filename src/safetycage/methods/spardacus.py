@@ -1,3 +1,7 @@
+# Annotations stay unevaluated, so `GaussianMixture | None` doesn't fail when
+# sklearn is mocked (the docs build) and GaussianMixture is a placeholder.
+from __future__ import annotations
+
 from tqdm import tqdm
 import numpy as np
 from scipy.stats import cauchy, combine_pvalues
@@ -801,14 +805,15 @@ class SPARDACUS(SafetyCage):
             X_samples (numpy.ndarray): First set of samples.
             Y_samples (numpy.ndarray): Second set of samples.
             **kwargs: Optional parameters controlling optimization and cross-validation:
-                lambdas (list[float]): l1 penalties on the projection. One value is used as is;
-                    several are chosen between by cross-validation (see _cross_validate_lambda).
-                    (default: [0], no penalty, as in the SPARDACUS paper)
-                num_folds (int): Number of cross-validation folds when several lambdas are given. (default: 5)
-                max_iter (int): Maximum number of hill-climbing iterations. (default: 1000)
-                eps (float): Minimum improvement required to continue. (default: 1e-8)
-                learning_rate (float): Base learning rate. (default: 1)
-                print_update (int): Print progress every print_update iterations; 0 disables printing. (default: 0)
+
+                - lambdas (list[float]): l1 penalties on the projection. One value is used as is;
+                  several are chosen between by cross-validation (see _cross_validate_lambda).
+                  (default: [0], no penalty, as in the SPARDACUS paper)
+                - num_folds (int): Number of cross-validation folds when several lambdas are given. (default: 5)
+                - max_iter (int): Maximum number of hill-climbing iterations. (default: 1000)
+                - eps (float): Minimum improvement required to continue. (default: 1e-8)
+                - learning_rate (float): Base learning rate. (default: 1)
+                - print_update (int): Print progress every print_update iterations; 0 disables printing. (default: 0)
 
         Returns:
             tuple: Projection vector, Wasserstein distance, optimization cost, and best lambda value.

@@ -28,6 +28,8 @@ The package includes several methods:
 - DOCTOR (Error probability estimation)
 - Mahalanobis (Distance-based statistical testing)
 - SPARDACUS (Projection + density estimation approach)
+- RED (Residual-based Error Detection: a Gaussian process that corrects the model's confidence using its inputs and output probabilities)
+- RandomBaseline (Random flagging weighted by each class's error rate; a reference point other methods should beat)
 
 Each method outputs a statistic or p-value that reflects how likely a prediction is to be incorrect.
 

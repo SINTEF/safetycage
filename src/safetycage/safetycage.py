@@ -241,8 +241,9 @@ class SafetyCage(ABC):
         incorrect_val = (y_pred_val != y_val).astype(int)
         statistics_val = self.predict(x_val, y_pred_val)
 
-        # Methods that mark some classes "unreliable" (e.g. SPARDACUS) return
-        # NaN statistics for them -- drop those samples before sweeping.
+        # No built-in method returns NaN statistics since 0.0.67 (SPARDACUS gives
+        # unscorable samples the most suspicious p-value instead), but a custom
+        # method might -- drop those samples before sweeping.
         if hasattr(self, "remove_nan_values"):
             statistics_val, incorrect_val = self.remove_nan_values(statistics_val, incorrect_val)
 

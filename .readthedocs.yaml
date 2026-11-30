@@ -6,14 +6,13 @@ version: 2
 build:
   os: ubuntu-24.04
   tools:
-    python: "3.11"
+    python: "3.13"
   jobs:
     install:
       - pip install uv
-      # pyproject.toml pins requires-python to ==3.11.7, and Read the Docs'
-      # generic "3.11" is some other patch release, so uv fetches the exact
-      # version and runs against that rather than the build image's Python.
-      - uv python install 3.11.7
+      # pyproject.toml requires Python >=3.13; uv fetches a matching
+      # interpreter rather than relying on the build image's Python.
+      - uv python install 3.13
     build:
       html:
         # Sphinx lives in the PEP 735 `docs` dependency group, which Read the
