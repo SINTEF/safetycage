@@ -74,3 +74,86 @@ def test_write_compare_mean_std(tmp_path):
     assert "cifar10" in text and "MSP" in text
     assert "0.500 ± 0.141" in text  # recall over two seeds
     assert "n/a" in text  # specificity is None for every seed
+
+
+# ---- the sweep, on a tiny stub pipeline (2-D blobs + logistic regression) ----
+
+def _blobs(n_per_class=300, seed=0):
+    rng = np.random.default_rng(seed)
+    centres = np.array([[0, 0], [3, 0], [0, 3]])
+    x = np.concatenate([rng.normal(c, 1.2, (n_per_class, 2)) for c in centres]).astype(np.float32)
+    y = np.repeat(np.arange(3), n_per_class)
+    order = rng.permutation(len(y))
+    return x[order], y[order]
+
+
+def _stub_pipeline(device="cpu"):
+    from sklearn.linear_model import LogisticRegression
+
+    from safetycage.datamodules.array_datamodule import ArrayDataModule
+    from safetycage.modelmodules.sklearn_modelmodule import SklearnModelModule
+
+    x, y = _blobs()
+    model = LogisticRegression().fit(x[:300], y[:300])
+    data_module = ArrayDataModule(x[300:600], y[300:600], x[600:], y[600:], x[600:], y[600:])
+    return SklearnModelModule(model), data_module
+
+
+def _stub_groups(seed):
+    x, y = _blobs(seed=1)
+    far = np.random.default_rng(seed).normal(20, 1, (50, 2)).astype(np.float32)
+    return {"clean": (x[:200], y[:200]), "svhn": (far, None)}
+
+
+class BoomCage:
+    def __init__(self, model_module, data_module, **kwargs):
+        pass
+
+    def fit(self, *args, **kwargs):
+        raise RuntimeError("boom")
+
+
+@pytest.fixture
+def stub(monkeypatch, tmp_path):
+    from experiments import registry, shift
+
+    monkeypatch.setitem(registry.PIPELINES, "stub", _stub_pipeline)
+    monkeypatch.setitem(registry.SAFETYCAGES, "boom", (BoomCage, {}))
+    monkeypatch.setattr(shift, "shift_groups", _stub_groups)
+    monkeypatch.setattr(shift, "RESULTS_PATH", tmp_path / "shift_results.json")
+    monkeypatch.setattr(shift, "COMPARE_PATH", tmp_path / "shift_compare.md")
+    monkeypatch.setattr(shift, "LOGS_DIR", tmp_path / "logs")
+    return tmp_path
+
+
+def test_run_shift_experiment_on_stub(stub):
+    from experiments.shift import run_shift_experiment
+
+    records = run_shift_experiment("stub", "msp", seed=0, groups=_stub_groups(0))
+    assert {r["group"] for r in records} == {"clean", "svhn"}
+    assert all(r["pipeline"] == "stub" and r["method"] == "MSP" and r["seed"] == 0 for r in records)
+    clean = next(r for r in records if r["group"] == "clean")
+    svhn = next(r for r in records if r["group"] == "svhn")
+    assert clean["n"] == 200 and clean["specificity"] is not None
+    assert svhn["n"] == 50 and svhn["TN"] == 0 and svhn["specificity"] is None
+    assert svhn["accuracy"] == 0.0
+    json.dumps(records)
+
+
+def test_failing_cage_is_skipped(stub):
+    from experiments.shift import main
+
+    main(["--pipeline", "stub", "--safetycage", "boom", "msp", "--seeds", "0", "1"])
+    rows = json.loads((stub / "shift_results.json").read_text())
+    assert {r["method"] for r in rows} == {"MSP"}
+    assert {r["seed"] for r in rows} == {0, 1}
+    assert "## stub" in (stub / "shift_compare.md").read_text()
+
+
+def test_rerun_does_not_duplicate(stub):
+    from experiments.shift import main
+
+    main(["--pipeline", "stub", "--safetycage", "msp", "--seeds", "0"])
+    main(["--pipeline", "stub", "--safetycage", "msp", "--seeds", "0"])
+    rows = json.loads((stub / "shift_results.json").read_text())
+    assert len(rows) == 2
