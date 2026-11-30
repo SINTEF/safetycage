@@ -1,0 +1,76 @@
+"""Tests for experiments/shift.py: per-group scoring, result storage and the sweep."""
+import json
+
+import numpy as np
+import pytest
+
+pytest.importorskip("sklearn")
+
+from experiments.shift import score_group, upsert_records, write_compare  # noqa: E402
+
+# low score = suspicious, as for a cage with leq=True
+SCORES = np.array([0.1, 0.9, 0.2, 0.8, 0.7])
+
+
+def test_score_group_counts():
+    incorrect = np.array([1, 1, 0, 0, 0])
+    flagged = np.array([1, 0, 1, 0, 0], bool)
+    r = score_group(incorrect, flagged, SCORES, leq=True)
+    assert (r["TP"], r["FN"], r["FP"], r["TN"]) == (1, 1, 1, 2)
+    assert r["n"] == 5
+    assert r["recall"] == 0.5 and r["specificity"] == pytest.approx(2 / 3)
+    assert r["precision"] == 0.5
+    assert r["accuracy"] == pytest.approx(0.6) and r["flagged_share"] == pytest.approx(0.4)
+    assert 0 <= r["AUROC"] <= 1 and isinstance(r["MCC"], float)
+
+
+def test_score_group_auroc_follows_leq():
+    incorrect = np.array([1, 0, 1, 0])
+    scores = np.array([0.1, 0.9, 0.2, 0.8])  # wrong ones score low
+    flagged = np.array([1, 0, 1, 0], bool)
+    assert score_group(incorrect, flagged, scores, leq=True)["AUROC"] == 1.0
+    assert score_group(incorrect, flagged, scores, leq=False)["AUROC"] == 0.0
+
+
+def test_score_group_all_wrong():
+    r = score_group(np.ones(4, int), np.array([1, 1, 0, 0], bool), SCORES[:4], leq=True)
+    assert r["recall"] == 0.5 and r["TN"] == 0 and r["FP"] == 0 and r["accuracy"] == 0.0
+    assert r["specificity"] is None and r["precision"] is None
+    assert r["MCC"] is None and r["AUROC"] is None
+
+
+def test_score_group_all_right():
+    r = score_group(np.zeros(4, int), np.array([1, 0, 0, 0], bool), SCORES[:4], leq=True)
+    assert r["specificity"] == 0.75 and r["TP"] == 0 and r["FN"] == 0
+    assert r["recall"] is None and r["MCC"] is None and r["AUROC"] is None
+
+
+def test_score_group_values_are_json_types():
+    r = score_group(np.array([1, 0, 1]), np.array([1, 0, 0], bool), SCORES[:3], leq=True)
+    json.dumps(r)  # numpy scalars would raise TypeError
+    assert all(type(r[k]) is int for k in ("n", "TP", "FP", "FN", "TN"))
+
+
+def test_upsert_replaces_same_key(tmp_path):
+    path = tmp_path / "results.json"
+    rec = dict(pipeline="cifar10", method="MSP", seed=0, group="clean", recall=0.1)
+    other = {**rec, "group": "svhn"}
+    upsert_records(path, [rec, other])
+    upsert_records(path, [{**rec, "recall": 0.2}])
+    rows = json.loads(path.read_text())
+    assert len(rows) == 2
+    assert rows[0]["group"] == "clean" and rows[0]["recall"] == 0.2
+
+
+def test_write_compare_mean_std(tmp_path):
+    records = [
+        dict(pipeline="cifar10", method="MSP", seed=s, group="clean",
+             recall=v, specificity=None, MCC=0.5, accuracy=0.7)
+        for s, v in [(0, 0.4), (1, 0.6)]
+    ]
+    path = tmp_path / "compare.md"
+    write_compare(records, path)
+    text = path.read_text()
+    assert "cifar10" in text and "MSP" in text
+    assert "0.500 ± 0.141" in text  # recall over two seeds
+    assert "n/a" in text  # specificity is None for every seed
