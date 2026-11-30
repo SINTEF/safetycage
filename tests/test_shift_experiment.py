@@ -164,6 +164,7 @@ def test_run_shift_experiment_on_stub(stub):
     assert clean["n"] == 200 and clean["specificity"] is not None
     assert svhn["n"] == 50 and svhn["TN"] == 0 and svhn["specificity"] is None
     assert svhn["accuracy"] == 0.0
+    assert all(r["config"] == "" for r in records)
     json.dumps(records)
 
 
@@ -184,3 +185,31 @@ def test_rerun_does_not_duplicate(stub):
     main(["--pipeline", "stub", "--safetycage", "msp", "--seeds", "0"])
     rows = json.loads((stub / "shift_results.json").read_text())
     assert len(rows) == 2
+
+
+def test_upsert_keeps_different_layers_and_config(tmp_path):
+    path = tmp_path / "results.json"
+    rec = dict(pipeline="convnext", method="MSP", layers=["hidden"], config="", seed=0, group="clean", recall=0.1)
+    upsert_records(path, [rec, {**rec, "layers": ["features"]}, {**rec, "config": '{"C": 1.0}'}])
+    assert len(json.loads(path.read_text())) == 3
+
+
+def test_upsert_treats_missing_config_as_empty(tmp_path):
+    path = tmp_path / "results.json"
+    old = dict(pipeline="cifar10", method="MSP", layers=["fc2"], seed=0, group="clean", recall=0.1)
+    upsert_records(path, [old])
+    upsert_records(path, [{**old, "config": "", "recall": 0.2}])
+    rows = json.loads(path.read_text())
+    assert len(rows) == 1 and rows[0]["recall"] == 0.2
+
+
+def test_write_compare_separates_layers_and_config(tmp_path):
+    base = dict(pipeline="convnext", method="MSP", seed=0, group="clean", recall=0.5,
+                specificity=0.5, MCC=0.5, accuracy=0.9)
+    records = [{**base, "layers": ["hidden"], "config": ""},
+               {**base, "layers": ["features"], "config": ""},
+               {**base, "layers": ["hidden"], "config": '{"x": 1}'}]
+    path = tmp_path / "compare.md"
+    write_compare(records, path)
+    header = next(line for line in path.read_text().splitlines() if line.startswith("| group"))
+    assert header.count("MSP") == 3

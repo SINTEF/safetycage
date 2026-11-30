@@ -45,7 +45,9 @@ COMPARE_PATH = EXPERIMENTS_DIR / "shift_compare.md"
 LOGS_DIR = EXPERIMENTS_DIR / "logs"
 # Pipelines whose data module takes raw CIFAR-10 images; "all" means these.
 SHIFT_PIPELINES = ("cifar10",)
-RECORD_KEY = ("pipeline", "method", "seed", "group")
+# layers and config are part of the key, so a re-run with another layer choice
+# or other --cage-kwargs adds records instead of replacing the earlier ones.
+RECORD_KEY = ("pipeline", "method", "layers", "config", "seed", "group")
 COMPARE_METRICS = ("recall", "specificity", "MCC", "accuracy")
 GROUP_ORDER = ["clean"] + [f"{kind}/{s}" for kind in DAMAGES for s in range(1, 6)] + list(OUTSIDE)
 
@@ -92,13 +94,18 @@ def score_group(incorrect: np.ndarray, flagged: np.ndarray, scores: np.ndarray, 
     }
 
 
+def _key(row: dict) -> tuple:
+    # Records written before "config" existed count as the default config "".
+    return tuple(json.dumps(row.get(k, "" if k == "config" else None)) for k in RECORD_KEY)
+
+
 def upsert_records(path: Path, records: list[dict]) -> None:
-    """Add records to a JSON list file, replacing any with the same (pipeline, method, seed, group)."""
+    """Add records to a JSON list file, replacing any with the same ``RECORD_KEY``."""
     path = Path(path)
     rows = json.loads(path.read_text()) if path.exists() else []
-    position = {tuple(row[k] for k in RECORD_KEY): i for i, row in enumerate(rows)}
+    position = {_key(row): i for i, row in enumerate(rows)}
     for record in records:
-        key = tuple(record[k] for k in RECORD_KEY)
+        key = _key(record)
         if key in position:
             rows[position[key]] = record
         else:
@@ -127,7 +134,16 @@ def write_compare(records: list[dict], path: Path) -> None:
     ]
     for pipeline in dict.fromkeys(r["pipeline"] for r in records):
         rows = [r for r in records if r["pipeline"] == pipeline]
-        methods = list(dict.fromkeys(r["method"] for r in rows))
+        # One column per method, split further by layers and config when they vary.
+        show_layers = len({json.dumps(r.get("layers")) for r in rows}) > 1
+        def column(r):
+            label = r["method"]
+            if show_layers and r.get("layers"):
+                label += f" ({', '.join(r['layers'])})"
+            if r.get("config"):
+                label += f" {r['config']}"
+            return label
+        methods = list(dict.fromkeys(column(r) for r in rows))
         present = set(r["group"] for r in rows)
         groups = [g for g in GROUP_ORDER if g in present] + sorted(present - set(GROUP_ORDER))
         lines += ["", f"## {pipeline}"]
@@ -136,7 +152,7 @@ def write_compare(records: list[dict], path: Path) -> None:
                       "| --- | " + " | ".join("---" for _ in methods) + " |"]
             for group in groups:
                 cells = [
-                    _mean_std([r.get(metric) for r in rows if r["group"] == group and r["method"] == method])
+                    _mean_std([r.get(metric) for r in rows if r["group"] == group and column(r) == method])
                     for method in methods
                 ]
                 lines.append(f"| {group} | " + " | ".join(cells) + " |")
@@ -196,6 +212,7 @@ def run_shift_experiment(pipeline, safetycage, seed, device="cpu", cage_kwargs=N
             "pipeline": pipeline,
             "method": type(cage).__name__,
             "layers": list(getattr(model_module, "selected_layers", []) or []),
+            "config": json.dumps(cage_kwargs, sort_keys=True) if cage_kwargs else "",
             "seed": int(seed),
             "group": group,
             "threshold": float(cage.threshold),
