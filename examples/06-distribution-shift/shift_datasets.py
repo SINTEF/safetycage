@@ -110,3 +110,73 @@ def damaged_cifar10(x_test: np.ndarray, y_test: np.ndarray, seed: int = 0) -> di
         for kind in DAMAGES
         for strength in range(1, 6)
     }
+
+
+# Images from other datasets: there is no correct CIFAR-10 class for any of them.
+OUTSIDE = ("svhn", "cifar100", "dtd", "random_noise")
+
+
+def to_cifar_format(images) -> np.ndarray:
+    """Centre square crop, RGB, resize to 32x32 -> uint8 ``(N, 32, 32, 3)``."""
+    out = []
+    for img in images:
+        if isinstance(img, np.ndarray):
+            img = Image.fromarray(img)
+        img = img.convert("RGB")
+        w, h = img.size
+        side = min(w, h)
+        left, top = (w - side) // 2, (h - side) // 2
+        img = img.crop((left, top, left + side, top + side)).resize((32, 32), Image.BILINEAR)
+        out.append(np.asarray(img))
+    return np.stack(out).astype(np.uint8)
+
+
+def _sample(n_total, n):
+    """Indices of ``n`` items out of ``n_total``, always the same (seed 0)."""
+    return np.sort(np.random.default_rng(0).choice(n_total, min(n, n_total), replace=False))
+
+
+def outside_datasets(data_dir, seed: int = 0, n: int = 2000, n_noise: int = 1000,
+                     download: bool = True, only=OUTSIDE) -> dict[str, np.ndarray]:
+    """Images from outside CIFAR-10, in raw CIFAR-10 format.
+
+    SVHN (house numbers, test split), CIFAR-100 (test split) and DTD
+    (Describable Textures Dataset, all three splits pooled, since its test
+    split alone has fewer than 2000 images) are downloaded through
+    torchvision into ``data_dir`` and subsampled to ``n`` images, always the
+    same ones. ``random_noise`` is ``n_noise`` uniform random images drawn
+    with ``seed``.
+
+    Args:
+        data_dir: Where torchvision stores the downloads.
+        seed: Seed for the random-noise images.
+        n: Images per downloaded dataset.
+        n_noise: Number of random-noise images.
+        download: Let torchvision download missing datasets.
+        only: Which of ``OUTSIDE`` to build.
+
+    Returns:
+        ``{name: images}`` for each name in ``only``.
+    """
+    unknown = [name for name in only if name not in OUTSIDE]
+    if unknown:
+        raise ValueError(f"Unknown outside dataset(s) {unknown}. Choose from {list(OUTSIDE)}.")
+
+    sets = {}
+    if "svhn" in only or "cifar100" in only or "dtd" in only:
+        from torchvision import datasets
+
+        root = str(data_dir)
+        if "svhn" in only:
+            svhn = datasets.SVHN(root, split="test", download=download)
+            sets["svhn"] = svhn.data[_sample(len(svhn.data), n)].transpose(0, 2, 3, 1).astype(np.uint8)
+        if "cifar100" in only:
+            cifar100 = datasets.CIFAR100(root, train=False, download=download)
+            sets["cifar100"] = np.asarray(cifar100.data)[_sample(len(cifar100.data), n)]
+        if "dtd" in only:
+            splits = [datasets.DTD(root, split=split, download=download) for split in ("train", "val", "test")]
+            files = [f for split in splits for f in split._image_files]
+            sets["dtd"] = to_cifar_format(Image.open(files[i]) for i in _sample(len(files), n))
+    if "random_noise" in only:
+        sets["random_noise"] = np.random.default_rng(seed).integers(0, 256, (n_noise, 32, 32, 3), dtype=np.uint8)
+    return {name: sets[name] for name in only}

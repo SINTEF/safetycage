@@ -11,7 +11,9 @@ pytest.importorskip("PIL")
 EXAMPLE_DIR = Path(__file__).resolve().parents[1] / "examples" / "06-distribution-shift"
 sys.path.insert(0, str(EXAMPLE_DIR))
 
-from shift_datasets import DAMAGES, damage, damaged_cifar10, fixed_subset  # noqa: E402
+from shift_datasets import (  # noqa: E402
+    DAMAGES, OUTSIDE, damage, damaged_cifar10, fixed_subset, outside_datasets, to_cifar_format,
+)
 
 
 def random_images(n=4, seed=0):
@@ -88,3 +90,41 @@ def test_damaged_cifar10_keys_and_labels():
     images, labels = sets["contrast/2"]
     assert images.shape == (1000, 32, 32, 3) and images.dtype == np.uint8
     assert np.array_equal(labels, y[fixed_subset(y)])
+
+
+def test_to_cifar_format_handles_shapes():
+    from PIL import Image
+
+    images = [
+        np.zeros((40, 60, 3), np.uint8),  # wide RGB array
+        np.zeros((20, 20), np.uint8),  # grayscale array
+        Image.new("RGBA", (50, 30)),  # PIL image with alpha
+    ]
+    out = to_cifar_format(images)
+    assert out.shape == (3, 32, 32, 3) and out.dtype == np.uint8
+
+
+def test_random_noise_depends_on_seed(tmp_path):
+    def noise(seed):
+        return outside_datasets(tmp_path, seed=seed, download=False, only=("random_noise",))["random_noise"]
+
+    a, b, c = noise(1), noise(1), noise(2)
+    assert a.shape == (1000, 32, 32, 3) and a.dtype == np.uint8
+    assert np.array_equal(a, b) and not np.array_equal(a, c)
+
+
+def test_outside_datasets_rejects_unknown_name(tmp_path):
+    with pytest.raises(ValueError):
+        outside_datasets(tmp_path, download=False, only=("imagenet",))
+
+
+DATA = EXAMPLE_DIR / "data"
+
+
+@pytest.mark.skipif(not DATA.exists(), reason="outside datasets not downloaded")
+def test_outside_datasets_format():
+    sets = outside_datasets(DATA, download=False)
+    assert set(sets) == set(OUTSIDE)
+    for name in ("svhn", "cifar100", "dtd"):
+        assert sets[name].shape == (2000, 32, 32, 3) and sets[name].dtype == np.uint8, name
+    assert np.array_equal(sets["svhn"], outside_datasets(DATA, seed=5, download=False, only=("svhn",))["svhn"])
