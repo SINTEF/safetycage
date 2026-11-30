@@ -47,6 +47,11 @@ examples = [
     "safetensors>=0.4",
     "scikit-image>=0.24",
 ]
+# Test runner; uv installs the "dev" group by default.
+dev = [
+    "pytest>=8",
+    "pandas>=2",
+]
 docs = [
     "sphinx>=7.3",
     "furo>=2024.1",
