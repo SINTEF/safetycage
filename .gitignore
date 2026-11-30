@@ -509,3 +509,8 @@ examples/use_case/notebooks/cifar10/saved_cage/parameters.joblib
 
 # Subagent-driven-development scratch (ledgers, briefs, review packages)
 .superpowers/
+
+# Distribution-shift example: local presentation work, model weights and feature caches
+presentation/
+examples/*/weights/
+examples/*/features/
