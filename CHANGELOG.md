@@ -28,6 +28,15 @@
   negatives and metrics per group. Runs on the example CNN and on a new
   `convnext` pipeline (frozen ConvNeXt-Tiny + trained head). Examples and
   experiments only; the library is unchanged.
+- `SafetyCage.eval()` and `SafetyCage.summary()`: evaluate a fitted,
+  thresholded cage on held-out data (default: `data_module.data_test`) in
+  one call. `eval()` returns a flat record with AUROC, flag and error
+  counts, coverage, and metrics for four scenarios: no cage, cage kept
+  (flagged samples dropped), with review (flagged errors corrected) and
+  gain per review. `metric_fn` and `is_incorrect_fn` adapt it to
+  regression. `summary()` prints the record as a table and can save it to
+  a results JSON file. New `safetycage.utils.metrics.classifier_metrics`
+  (accuracy, precision, recall, F1, MCC) is the default `metric_fn`.
 
 ### Fix
 

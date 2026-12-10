@@ -16,17 +16,16 @@ A failed combination (e.g. a missing checkpoint) is reported and skipped
 rather than aborting the whole sweep.
 """
 import argparse
+import contextlib
+import io
 import json
 import logging
 import traceback
 from datetime import datetime
 from pathlib import Path
 
-import numpy as np
-from sklearn.metrics import accuracy_score, f1_score, matthews_corrcoef, precision_score, recall_score
-
 from experiments.registry import DEFAULT_PIPELINES, PIPELINES, SAFETYCAGES
-from experiments.results_store import flatten_metrics, save_result
+from experiments.results_store import RESULTS_PATH
 from safetycage.utils.metrics import MCC
 
 LOGS_DIR = Path(__file__).resolve().parent / "logs"
@@ -48,16 +47,6 @@ def _setup_logging():
         logger.addHandler(handler)
 
     return log_path
-
-
-def classifier_metrics(y_true, y_pred):
-    return {
-        "accuracy": accuracy_score(y_true, y_pred),
-        "precision (macro)": precision_score(y_true, y_pred, average="macro", zero_division=0),
-        "recall (macro)": recall_score(y_true, y_pred, average="macro", zero_division=0),
-        "f1 (macro)": f1_score(y_true, y_pred, average="macro", zero_division=0),
-        "MCC": matthews_corrcoef(y_true, y_pred),
-    }
 
 
 def run_experiment(pipeline, safetycage, device="cpu", metric_fn=MCC, cage_kwargs=None, pipeline_kwargs=None):
@@ -84,99 +73,17 @@ def run_experiment(pipeline, safetycage, device="cpu", metric_fn=MCC, cage_kwarg
 
     cage.fit(find_threshold=True, metric_fn=metric_fn)
 
-    x_test, y_test = data_module.data_test
-    y_pred_test = model_module._get_predictions(x_test)
-    statistics_test = np.asarray(cage.predict(x_test, y_pred_test), dtype=float)
+    # eval()'s own metric_fn defaults to classifier_metrics -- unrelated to
+    # the metric_fn above, which only picks the threshold.
+    record = cage.eval()
+    # summary() always prints -- capture that instead of letting it bypass
+    # this module's own console+file logging, then log the captured text so
+    # both handlers still see it.
+    with contextlib.redirect_stdout(io.StringIO()) as captured:
+        cage.summary(record, save=True, example=pipeline, path=RESULTS_PATH)
+    logger.info(captured.getvalue().rstrip("\n"))
 
-    # Methods that mark some classes "unreliable" (e.g. SPARDACUS) return NaN
-    # statistics for them -- drop those samples before scoring, same as the
-    # example notebooks do by hand.
-    valid = ~np.isnan(statistics_test)
-    if not valid.all():
-        y_test, y_pred_test, statistics_test = y_test[valid], y_pred_test[valid], statistics_test[valid]
-
-    incorrect_test = (y_pred_test != y_test).astype(int)
-    flagged_test = cage.flag(statistics_test)
-    auroc = cage.auroc(y_true=incorrect_test, y_pred=statistics_test)
-
-    caught_mask = flagged_test & (incorrect_test == 1)
-    missed_mask = (~flagged_test) & (incorrect_test == 1)
-    kept = ~flagged_test
-
-    no_cage_metrics = classifier_metrics(y_test, y_pred_test)
-    kept_metrics = classifier_metrics(y_test[kept], y_pred_test[kept]) if kept.any() else no_cage_metrics
-
-    corrected_test = y_pred_test.copy()
-    corrected_test[caught_mask] = y_test[caught_mask]
-    corrected_metrics = classifier_metrics(y_test, corrected_test)
-
-    # Points gained per fraction of the test set flagged (i.e. sent for
-    # review) -- lets you compare methods that flag very different amounts.
-    # Undefined (NaN) if nothing was flagged.
-    flagged_fraction = flagged_test.mean()
-    gain_per_review_metrics = {
-        name: (corrected_metrics[name] - no_cage_metrics[name]) / flagged_fraction
-        if flagged_fraction > 0 else float("nan")
-        for name in no_cage_metrics
-    }
-
-    record = {
-        "threshold": float(cage.threshold),
-        "auroc": float(auroc),
-        "test_samples": int(len(y_test)),
-        "total_errors": int(incorrect_test.sum()),
-        "flagged": int(flagged_test.sum()),
-        "errors_caught": int(caught_mask.sum()),
-        "errors_missed": int(missed_mask.sum()),
-        "coverage": float(kept.mean()),
-        **flatten_metrics("no_cage", no_cage_metrics),
-        **flatten_metrics("cage_kept", kept_metrics),
-        **flatten_metrics("with_review", corrected_metrics),
-        **flatten_metrics("gain_per_review", gain_per_review_metrics),
-    }
-
-    save_result(example=pipeline, method=type(cage).__name__, **record)
     return record
-
-
-# (record key suffix, display label) -- mirrors the metric table the example
-# notebooks print for each scenario.
-METRIC_LABELS = [
-    ("accuracy", "accuracy"),
-    ("precision_macro", "precision (macro)"),
-    ("recall_macro", "recall (macro)"),
-    ("f1_macro", "f1 (macro)"),
-    ("MCC", "MCC"),
-]
-
-
-def format_summary(record):
-    """Format both notebook scenarios against the no-cage baseline.
-
-    Scenario 1, "cage-kept": abstain on everything flagged, trust the rest.
-    Scenario 2, "with-review": an expert reviews every flagged sample and
-    corrects the ones that were really wrong. "gain/review" is the
-    with-review gain over no-cage, normalized by the fraction flagged --
-    lets you compare methods that flag very different amounts.
-    """
-    lines = [
-        f"  AUROC={record['auroc']:.4f}  threshold={record['threshold']:.4g}",
-        f'  {"metric":<20}{"no-cage":>12}{"cage-kept":>12}{"with-review":>12}{"gain/review":>13}',
-    ]
-    for key, label in METRIC_LABELS:
-        lines.append(
-            f'  {label:<20}{record[f"no_cage_{key}"]:>12.4f}'
-            f'{record[f"cage_kept_{key}"]:>12.4f}'
-            f'{record[f"with_review_{key}"]:>12.4f}'
-            f'{record[f"gain_per_review_{key}"]:>13.4f}'
-        )
-    lines.append(
-        f"  flagged={record['flagged']}/{record['test_samples']}"
-        f"  errors caught={record['errors_caught']}/{record['total_errors']}"
-        f"  errors missed={record['errors_missed']}/{record['total_errors']}"
-        f"  coverage={record['coverage']:.2%}"
-    )
-    return "\n".join(lines)
 
 
 def main():
@@ -237,11 +144,10 @@ def main():
     for pipeline, safetycage in combinations:
         logger.info(f"=== {pipeline} / {safetycage} ===")
         try:
-            record = run_experiment(
+            run_experiment(
                 pipeline, safetycage, device=args.device, metric_fn=metric_fn,
                 cage_kwargs=cage_kwargs, pipeline_kwargs=pipeline_kwargs,
             )
-            logger.info(format_summary(record))
             succeeded += 1
         except Exception:
             logger.info("  FAILED:")

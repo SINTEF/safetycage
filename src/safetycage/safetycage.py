@@ -1,11 +1,13 @@
 from typing import Optional
+import warnings
 from abc import ABC, abstractmethod
 import numpy as np
 import joblib
 from pathlib import Path
 from safetycage.modelmodule import ModelModule
 from safetycage.datamodule import DataModule
-from safetycage.utils.metrics import calculate_confusion_rates, recall, specificity, MCC
+from safetycage.utils.metrics import calculate_confusion_rates, recall, specificity, MCC, classifier_metrics
+from safetycage.utils.results import flatten_metrics, save_result as _save_result, default_examples_results_path
 class SafetyCage(ABC):
     """
     Abstract base class for safety cage methods.
@@ -327,6 +329,164 @@ class SafetyCage(ABC):
         auc_value = np.trapezoid(y=curve["tpr"][order], x=curve["fpr"][order])
 
         return float(auc_value)
+
+    def eval(
+        self,
+        x=None,
+        y=None,
+        metric_fn=None,
+        is_incorrect_fn=None,
+    ) -> dict:
+        """
+        Evaluate the (already fitted, thresholded) cage on held-out data.
+
+        Runs the predict -> flag -> compare pipeline every example notebook
+        otherwise writes by hand: compute statistics, flag samples with
+        ``self.flag`` (using ``self.threshold``), and compare three
+        deployment scenarios against a "no cage" baseline -- "cage kept"
+        (abstain on everything flagged), "with review" (an expert or a
+        slower model corrects every flagged error), and "gain per review"
+        (the with-review gain normalized by the fraction flagged, so methods
+        that flag very different amounts are still comparable).
+
+        Args:
+            x: Inputs to evaluate. If None, loaded from ``self.data_module.data_test``.
+            y: True labels/targets. If None, loaded from ``self.data_module.data_test``.
+            metric_fn (callable, optional): ``(y_true, y_pred) -> dict`` scoring
+                function applied to each of the three scenarios (default:
+                ``classifier_metrics`` -- accuracy/precision/recall/f1/MCC).
+                Pass a regression-shaped metric function (e.g. RMSE/MAE/R2)
+                for regression cages.
+            is_incorrect_fn (callable, optional): ``(y, y_pred) -> array``
+                producing the ground-truth 0/1 "was this sample mispredicted"
+                label used for AUROC and the caught/missed counts (default:
+                ``y_pred != y``). Regression cages typically need a
+                residual-cutoff-based override.
+
+        Returns:
+            dict: A flat record -- ``method``, ``threshold``, ``auroc``,
+                sample/error/flag counts, and
+                ``no_cage_*``/``cage_kept_*``/``with_review_*``/``gain_per_review_*``
+                metrics -- ready to hand to ``summary()``.
+        """
+        if (x is None) != (y is None):
+            raise ValueError("eval() requires both x and y, or neither (to default to data_module.data_test).")
+        if x is None:
+            x, y = self.data_module.data_test
+        if metric_fn is None:
+            metric_fn = classifier_metrics
+        if is_incorrect_fn is None:
+            is_incorrect_fn = lambda y, y_pred: (y_pred != y).astype(int)
+
+        y = np.asarray(y)
+        y_pred = np.asarray(self.model_module._get_predictions(x))
+        statistics = np.asarray(self.predict(x, y_pred), dtype=float)
+
+        # No built-in method returns NaN statistics since 0.0.67, but a custom
+        # method might -- drop those samples before scoring, and say so, since
+        # it shrinks test_samples.
+        valid = ~np.isnan(statistics)
+        if not valid.all():
+            warnings.warn(
+                f"{int((~valid).sum())} of {len(valid)} samples have NaN statistics and are "
+                "left out of eval(); test_samples and all metrics cover the rest only."
+            )
+            y, y_pred, statistics = y[valid], y_pred[valid], statistics[valid]
+
+        incorrect = np.asarray(is_incorrect_fn(y, y_pred))
+        flagged = self.flag(statistics)
+        auroc_value = self.auroc(y_true=incorrect, y_pred=statistics)
+
+        caught_mask = flagged & (incorrect == 1)
+        missed_mask = (~flagged) & (incorrect == 1)
+        kept = ~flagged
+
+        no_cage_metrics = metric_fn(y, y_pred)
+        # Undefined if everything was flagged (0% coverage) -- fall back to
+        # the no-cage baseline rather than scoring an empty subset.
+        kept_metrics = metric_fn(y[kept], y_pred[kept]) if kept.any() else no_cage_metrics
+
+        corrected = y_pred.copy()
+        corrected[caught_mask] = y[caught_mask]
+        corrected_metrics = metric_fn(y, corrected)
+
+        # Points gained per fraction of the test set flagged (i.e. sent for
+        # review) -- lets you compare methods that flag very different amounts.
+        # Undefined (NaN) if nothing was flagged.
+        flagged_fraction = flagged.mean()
+        gain_per_review_metrics = {
+            name: (corrected_metrics[name] - no_cage_metrics[name]) / flagged_fraction
+            if flagged_fraction > 0 else float("nan")
+            for name in no_cage_metrics
+        }
+
+        return {
+            "method": type(self).__name__,
+            "threshold": float(self.threshold),
+            "auroc": float(auroc_value),
+            "test_samples": int(len(y)),
+            "total_errors": int(incorrect.sum()),
+            "flagged": int(flagged.sum()),
+            "errors_caught": int(caught_mask.sum()),
+            "errors_missed": int(missed_mask.sum()),
+            "coverage": float(kept.mean()),
+            **flatten_metrics("no_cage", no_cage_metrics),
+            **flatten_metrics("cage_kept", kept_metrics),
+            **flatten_metrics("with_review", corrected_metrics),
+            **flatten_metrics("gain_per_review", gain_per_review_metrics),
+        }
+
+    def summary(self, record: dict, save: bool = False, example: Optional[str] = None, path=None) -> str:
+        """
+        Format an ``eval()`` record into a human-readable comparison table.
+
+        Reads the metric names to display generically off the record's
+        ``no_cage_*`` keys, so the same table works whatever ``metric_fn``
+        ``eval()`` was called with -- classification or regression.
+
+        Args:
+            record (dict): The dict returned by ``eval()``.
+            save (bool, optional): If True, upsert this record into a
+                results JSON file via ``save_result`` (default: False).
+            example (str, optional): Dataset/pipeline name. Required when
+                ``save=True`` -- ``eval()`` has no way to know it.
+            path (str or Path, optional): Where to save when ``save=True``.
+                Defaults to ``examples/results.json`` under this checkout's
+                repository root.
+
+        Returns:
+            str: The formatted table (also printed).
+        """
+        metric_names = [key[len("no_cage_"):] for key in record if key.startswith("no_cage_")]
+
+        lines = [
+            f"  AUROC={record['auroc']:.4f}  threshold={record['threshold']:.4g}",
+            f'  {"metric":<20}{"no-cage":>12}{"cage-kept":>12}{"with-review":>12}{"gain/review":>13}',
+        ]
+        for name in metric_names:
+            lines.append(
+                f'  {name:<20}{record[f"no_cage_{name}"]:>12.4f}'
+                f'{record[f"cage_kept_{name}"]:>12.4f}'
+                f'{record[f"with_review_{name}"]:>12.4f}'
+                f'{record[f"gain_per_review_{name}"]:>13.4f}'
+            )
+        lines.append(
+            f"  flagged={record['flagged']}/{record['test_samples']}"
+            f"  errors caught={record['errors_caught']}/{record['total_errors']}"
+            f"  errors missed={record['errors_missed']}/{record['total_errors']}"
+            f"  coverage={record['coverage']:.2%}"
+        )
+        text = "\n".join(lines)
+        print(text)
+
+        if save:
+            if example is None:
+                raise ValueError("summary(save=True) requires example=<dataset/pipeline name>.")
+            if path is None:
+                path = default_examples_results_path()
+            _save_result(path, example=example, **record)
+
+        return text
 
     def save_cage(self, path):
         """Save trained cage parameters to a joblib file.

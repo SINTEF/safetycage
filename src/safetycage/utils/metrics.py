@@ -111,6 +111,70 @@ METRIC_FUNCTIONS = {
     "F1-score": f1_score,
 }
 
+def classifier_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
+    """
+    Score a classifier's predictions against ground truth: accuracy, macro
+    precision/recall/f1, and (multiclass-generalized) MCC.
+
+    Unlike :func:`calculate_metrics`, which scores a cage's misclassification
+    *flags*, this scores the underlying model's class predictions -- it's
+    what :meth:`~safetycage.safetycage.SafetyCage.eval` uses by default to
+    compare "no cage" / "cage kept" / "with review" scenarios.
+
+    Pure numpy (no scikit-learn dependency), so every cage type can call
+    ``eval()`` without installing an extra. Precision/recall/f1 use
+    zero-division-safe averaging over every label seen in either ``y_true``
+    or ``y_pred``, matching ``sklearn.metrics``'s ``average="macro",
+    zero_division=0``. MCC uses the generalized (Gorodkin) multiclass
+    formula, which reduces to the standard binary MCC for two classes.
+
+    Args:
+        y_true (numpy.ndarray): Ground-truth class labels.
+        y_pred (numpy.ndarray): Predicted class labels.
+
+    Returns:
+        dict: ``{"accuracy", "precision (macro)", "recall (macro)", "f1 (macro)", "MCC"}``.
+    """
+    y_true = np.asarray(y_true)
+    y_pred = np.asarray(y_pred)
+
+    labels = np.unique(np.concatenate([y_true, y_pred]))
+    true_idx = np.searchsorted(labels, y_true)
+    pred_idx = np.searchsorted(labels, y_pred)
+
+    n_labels = len(labels)
+    confusion = np.zeros((n_labels, n_labels), dtype=np.int64)
+    np.add.at(confusion, (true_idx, pred_idx), 1)
+
+    true_positives = np.diag(confusion)
+    support_true = confusion.sum(axis=1)  # how often each label truly occurs
+    support_pred = confusion.sum(axis=0)  # how often each label is predicted
+    total = confusion.sum()
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        precision_per_class = np.where(support_pred > 0, true_positives / support_pred, 0.0)
+        recall_per_class = np.where(support_true > 0, true_positives / support_true, 0.0)
+        f1_denom = precision_per_class + recall_per_class
+        f1_per_class = np.where(
+            f1_denom > 0, 2 * precision_per_class * recall_per_class / f1_denom, 0.0
+        )
+
+    correct = true_positives.sum()
+    mcc_numerator = correct * total - np.dot(support_pred, support_true)
+    mcc_denominator = np.sqrt(
+        (total**2 - np.sum(support_pred**2)) * (total**2 - np.sum(support_true**2))
+    )
+    mcc = float(mcc_numerator / mcc_denominator) if mcc_denominator > 0 else 0.0
+
+    return {
+        "accuracy": float(correct / total) if total > 0 else 0.0,
+        "precision (macro)": float(np.mean(precision_per_class)),
+        "recall (macro)": float(np.mean(recall_per_class)),
+        "f1 (macro)": float(np.mean(f1_per_class)),
+        "MCC": mcc,
+    }
+
+
 def calculate_metrics(y: np.ndarray, y_pred: np.ndarray) -> dict[str, float]:
     """
     Calculate every metric in :data:`METRIC_FUNCTIONS` from true and predicted

@@ -1,7 +1,8 @@
 """Shared helpers for the safetycage examples."""
-import json
 import sys
 from pathlib import Path
+
+__all__ = ["flatten_metrics", "save_result", "fix_pythonpath_if_working_locally"]
 
 
 def _repo_root() -> Path:
@@ -15,15 +16,15 @@ def _repo_root() -> Path:
 def flatten_metrics(prefix: str, metrics: dict) -> dict:
     """Flatten a ``{"metric name": value}`` dict into dataframe-friendly columns.
 
-    ``{"precision (macro)": 0.9}`` with ``prefix="no_cage"`` becomes
-    ``{"no_cage_precision_macro": 0.9}`` -- nested dicts survive a JSON
-    round-trip fine, but turn into object columns in a dataframe instead of
-    one column per metric.
+    See ``safetycage.utils.results.flatten_metrics`` for details. Imported
+    lazily (like ``save_result`` below) so loading this module never
+    requires ``safetycage`` to already be importable -- ``utils.py`` is
+    imported first, by ``fix_pythonpath_if_working_locally`` itself, to fix
+    that up.
     """
-    return {
-        f"{prefix}_{name.replace(' ', '_').replace('(', '').replace(')', '')}": value
-        for name, value in metrics.items()
-    }
+    from safetycage.utils.results import flatten_metrics as _flatten_metrics
+
+    return _flatten_metrics(prefix, metrics)
 
 
 def save_result(example: str, method: str, **fields) -> Path:
@@ -34,14 +35,9 @@ def save_result(example: str, method: str, **fields) -> Path:
     a notebook replaces its own record rather than duplicating it. Load the
     table later with ``pandas.DataFrame(json.loads(Path("examples/results.json").read_text()))``.
     """
-    path = _repo_root() / "examples" / "results.json"
+    from safetycage.utils.results import save_result as _save_result
 
-    results = json.loads(path.read_text()) if path.exists() else []
-    results = [r for r in results if not (r["example"] == example and r["method"] == method)]
-    results.append({"example": example, "method": method, **fields})
-
-    path.write_text(json.dumps(results, indent=2))
-    return path
+    return _save_result(_repo_root() / "examples" / "results.json", example, method, **fields)
 
 
 def fix_pythonpath_if_working_locally():
