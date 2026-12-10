@@ -7,7 +7,7 @@
 \begin{tikzpicture}[
     classname/.style={
         rectangle, draw=black, thick,
-        minimum width=4.8cm,
+        minimum width=5.2cm,
         minimum height=0.7cm,
         font=\bfseries\ttfamily\small,
         fill=black!8,
@@ -16,10 +16,10 @@
     stereotype/.style={
         font=\itshape\scriptsize,
     },
-    methods/.style={
+    members/.style={
         rectangle, draw=black, thick,
-        minimum width=4.8cm,
-        text width=4.4cm,
+        minimum width=5.2cm,
+        text width=4.8cm,
         font=\ttfamily\scriptsize,
         inner sep=4pt,
         anchor=north,
@@ -40,102 +40,121 @@
     },
     concrete/.style={
         rectangle, draw=black, thick,
-        minimum width=2.8cm,
-        minimum height=0.7cm,
-        font=\bfseries\ttfamily\small,
+        minimum width=3.6cm,
+        minimum height=0.65cm,
+        font=\bfseries\ttfamily\scriptsize,
         fill=white,
     },
 ]
 
 % =============================================
-% Row 1, Col 1: ModelModule (top left)
+% Abstract base classes: ModelModule | SafetyCage | DataModule
 % =============================================
 \node[classname] (mm-name) at (0, 0) {ModelModule};
 \node[stereotype, above=0pt of mm-name.north] {\guillemotleft abstract\guillemotright};
-\node[methods, below=-\pgflinewidth of mm-name.south] (mm-methods) {
+\node[members, below=-\pgflinewidth of mm-name.south] (mm-members) {
     +model : Any\\
-    +selected\_layers : List\\
+    +selected\_layers : list[str]\\
+    +use\_onehot\_encoder : bool\\
     \hrulefill\\
-    +\_get\_predictions()\\
-    +\_get\_activations()\\
-    +\_get\_pre\_activations()\\
-    +\_calc\_model\_shape()\\
+    +\_get\_predictions()$^*$\\
+    +\_get\_activations()$^*$\\
+    +\_get\_pre\_activations()$^*$\\
+    +\_get\_probabilities()$^\dagger$\\
 };
 
-% =============================================
-% Row 2, Col 1: DataModule (bottom left)
-% =============================================
-\node[classname] (dm-name) at (0, -6) {DataModule};
-\node[stereotype, above=0pt of dm-name.north] {\guillemotleft abstract\guillemotright};
-\node[methods, below=-\pgflinewidth of dm-name.south] (dm-methods) {
-    +num\_classes : int\\
-    +classes : List\\
-    +dataset\_name : str\\
-    \hrulefill\\
-    +setup()\\
-    +\_load\_data()\\
-    +\_transform()\\
-    +\_split()\\
-};
-
-% =============================================
-% Row 1, Col 2: SafetyCage (top right)
-% =============================================
-\node[classname] (sc-name) at (8.5, 0) {SafetyCage};
+\node[classname] (sc-name) at (8, 0) {SafetyCage};
 \node[stereotype, above=0pt of sc-name.north] {\guillemotleft abstract\guillemotright};
-\node[methods, below=-\pgflinewidth of sc-name.south] (sc-methods) {
-    +alpha : float\\
-    +leq : bool\\
+\node[members, below=-\pgflinewidth of sc-name.south] (sc-members) {
+    +model\_module : ModelModule\\
+    +data\_module : DataModule\\
+    +threshold : float\\
     \hrulefill\\
-    +train\_cage()$^*$\\
+    +fit()$^*$\\
     +predict()$^*$\\
+    +\_compute\_statistics()$^*$\\
     +flag()\\
-    +find\_best\_threshold()\\
+    +fit\_threshold()\\
+    +auroc() / roc\_curve()\\
+    +eval() / summary()\\
     +save\_cage() / load\_cage()\\
 };
 
-% =============================================
-% Row 2, Col 2: Concrete MDMs (bottom right)
-% =============================================
-\node[concrete] (msp) at (8.5, -6.0) {MSP};
-\node[concrete] (doc) at (8.5, -7.0) {DOCTOR};
-\node[concrete] (mah) at (8.5, -8.0) {Mahalanobis};
-\node[concrete] (spa) at (8.5, -9.0) {SPARDACUS};
+\node[classname] (dm-name) at (16, 0) {DataModule};
+\node[stereotype, above=0pt of dm-name.north] {\guillemotleft abstract\guillemotright};
+\node[members, below=-\pgflinewidth of dm-name.south] (dm-members) {
+    +num\_classes : int$^*$\\
+    +classes : dict$^*$\\
+    +dataset\_name : str$^*$\\
+    +data\_train / data\_val / data\_test\\
+    \hrulefill\\
+    +setup()$^*$\\
+    +\_load\_data()$^*$\\
+    +\_transform()$^*$\\
+    +\_split()$^*$\\
+    +to\_joblib() / from\_joblib()$^*$\\
+};
 
 % =============================================
-% Composition: ModelModule --> SafetyCage (straight horizontal)
+% Composition: SafetyCage holds a ModelModule and a DataModule
 % =============================================
-\coordinate (mm-attach) at (sc-name.west |- mm-name.east);
-\draw[comp] (mm-name.east) -- (mm-attach);
-\node[rolename] at (4.25, 0.3) {model\_module};
+\draw[comp] (mm-name.east) -- (sc-name.west);
+\node[rolename] at ($(mm-name.east)!0.5!(sc-name.west) + (0, 0.3)$) {model\_module};
+\draw[comp] (dm-name.west) -- (sc-name.east);
+\node[rolename] at ($(dm-name.west)!0.5!(sc-name.east) + (0, 0.3)$) {data\_module};
 
 % =============================================
-% Composition: DataModule --> SafetyCage (right, up, right)
+% Ready-made ModelModules
 % =============================================
-\coordinate (dm-exit) at (dm-methods.east |- dm-name.east);
-\coordinate (dm-mid) at (4.25, -6);
-\coordinate (dm-up) at (4.25, -0.7);
-\coordinate (dm-attach) at (sc-name.west |- dm-up);
-\draw[comp] (dm-exit) -- (dm-mid) -- (dm-up) -- (dm-attach);
-\node[rolename] at (4.25, -3.0) {data\_module};
+\node[concrete] (torch) at (0.4, -5.6) {TorchModelModule};
+\node[concrete] (sklearn) at (0.4, -6.5) {SklearnModelModule};
+\node[font=\scriptsize\itshape, anchor=north] at (0.4, -7.0) {AutoModelModule picks one};
+\coordinate (mm-trunk) at (-1.8, 0);
+\draw[thick] (torch.west) -- (torch.west -| mm-trunk);
+\draw[thick] (sklearn.west) -- (sklearn.west -| mm-trunk);
+\draw[thick] (sklearn.west -| mm-trunk) -- (torch.west -| mm-trunk);
+\draw[inherit] (torch.west -| mm-trunk) -- (mm-members.south -| mm-trunk);
 
 % =============================================
-% Inheritance: MDMs --> SafetyCage (short left, vertical trunk, up)
+% Ready-made DataModule
 % =============================================
-\coordinate (trunk-x) at (6.8, 0);
-\draw[thick] (msp.west) -- (msp.west -| trunk-x);
-\draw[thick] (doc.west) -- (doc.west -| trunk-x);
-\draw[thick] (mah.west) -- (mah.west -| trunk-x);
-\draw[thick] (spa.west) -- (spa.west -| trunk-x);
-% Vertical trunk
-\draw[thick] (msp.west -| trunk-x) -- (spa.west -| trunk-x);
-% Trunk up to SafetyCage bottom
-\draw[inherit] (msp.west -| trunk-x) -- (sc-methods.south -| trunk-x);
+\node[concrete] (array) at (16, -5.6) {ArrayDataModule};
+\draw[inherit] (array.north) -- (dm-members.south -| array.north);
+
+% =============================================
+% Safety cage methods: two columns under SafetyCage
+% =============================================
+\node[concrete] (msp) at (6.1, -6.3) {MSP};
+\node[concrete] (doc) at (6.1, -7.2) {DOCTOR};
+\node[concrete] (mah) at (6.1, -8.1) {Mahalanobis};
+\node[concrete] (spa) at (6.1, -9.0) {SPARDACUS};
+\node[concrete] (red) at (10.3, -6.3) {RED};
+\node[concrete] (lp)  at (10.3, -7.2) {LinearProbe};
+\node[concrete] (rb)  at (10.3, -8.1) {RandomBaseline};
+\node[concrete] (sr)  at (10.3, -9.0) {SpardacusRegressor$^\ddagger$};
+
+\coordinate (left-trunk) at (4.0, 0);
+\coordinate (right-trunk) at (8.2, 0);
+\coordinate (bus) at (0, -5.7);
+\foreach \n in {msp, doc, mah, spa} {
+    \draw[thick] (\n.west) -- (\n.west -| left-trunk);
+}
+\foreach \n in {red, lp, rb, sr} {
+    \draw[thick] (\n.west) -- (\n.west -| right-trunk);
+}
+\draw[thick] (spa.west -| left-trunk) -- (bus -| left-trunk);
+\draw[thick] (sr.west -| right-trunk) -- (bus -| right-trunk);
+\draw[thick] (bus -| left-trunk) -- (bus -| right-trunk);
+\draw[inherit] (bus -| sc-name.south) -- (sc-members.south);
 
 % =============================================
 % Legend
 % =============================================
-\node[font=\scriptsize, anchor=north west] at (0, -10.0) {$^*$ = abstract (subclass must implement)};
+\node[font=\scriptsize, anchor=north west, align=left] at (-2.6, -9.8) {
+    $^*$ abstract (subclass must implement)\qquad
+    $^\dagger$ not in the base class; needed by MSP, DOCTOR and RED\qquad
+    $^\ddagger$ experimental, for regression models
+};
 
 \end{tikzpicture}
 \end{document}
