@@ -49,7 +49,7 @@ Several software packages address related aspects of machine learning model reli
 `Safetycage` is built around three abstract base classes that enforce a modular, framework-agnostic structure through composition. \autoref{fig:architecture}
 
 
-![Caption text.\label{fig:architecture}](figure.png)
+![Architecture of `safetycage`. A `SafetyCage` method holds a `ModelModule` and a `DataModule` (composition); concrete methods such as MSP, DOCTOR, Mahalanobis and SPARDACUS subclass `SafetyCage`.\label{fig:architecture}](architecture.png){ width=100% }
 
 
 **`DataModule`** defines how data is loaded, transformed, and partitioned. Subclasses implement `_load_data()` to ingest data from any source, `_transform()` to apply preprocessing, and `_split()` to divide data into training and validation sets. The module also exposes dataset properties such as `num_classes` and `classes`, which are consumed by the detection methods.

@@ -54,6 +54,7 @@
 # Portable Network Graphics
 *.png
 !docs/_static/*.png
+!paper/*.png
 
 # Animated Portable Network Graphics
 *.apng
