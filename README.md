@@ -29,6 +29,7 @@ The package includes several methods:
 - Mahalanobis (Distance-based statistical testing)
 - SPARDACUS (Projection + density estimation approach)
 - RED (Residual-based Error Detection: a Gaussian process that corrects the model's confidence using its inputs and output probabilities)
+- LinearProbe (Logistic regression on hidden-layer activations that predicts whether a prediction is wrong)
 - RandomBaseline (Random flagging weighted by each class's error rate; a reference point other methods should beat)
 
 Each method outputs a statistic or p-value that reflects how likely a prediction is to be incorrect.
@@ -54,6 +55,7 @@ Some methods need extra dependencies, installed via `pip install safetycage[extr
 | `red` | `RED` | `torch`, `gpytorch` |
 | `spardacus` | `SPARDACUS` | `statsmodels`, `scipy`, `scikit-learn`, `tqdm` |
 | `mahalanobis` | `Mahalanobis` | `statsmodels`, `scipy` |
+| `linearprobe` | `LinearProbe` | `scikit-learn` |
 | `torch` | `TorchModelModule` | `torch` |
 
 
