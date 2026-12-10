@@ -37,6 +37,13 @@
   regression. `summary()` prints the record as a table and can save it to
   a results JSON file. New `safetycage.utils.metrics.classifier_metrics`
   (accuracy, precision, recall, F1, MCC) is the default `metric_fn`.
+- *Experimental:* `SpardacusRegressor`
+  (`safetycage.methods.spardacus_regressor`), a SPARDACUS-style detector
+  for regression models. It projects one layer's activations onto the
+  direction that best separates low- from high-residual training samples
+  and scores new samples by a Gaussian log-likelihood ratio. Results vary
+  a lot between fits (AUROC about 0.48 to 0.73 in testing); see
+  `docs/design/spardacus-regressor.md`. Uses the `spardacus` extra.
 
 ### Fix
 
