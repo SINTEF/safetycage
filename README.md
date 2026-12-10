@@ -78,7 +78,7 @@ If you encounter issues or have questions:
 - TBD -->
 
 ## Contributing
-If you would like to contribute, please reach out to our safetycage team, listed below!
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/SINTEF/safetycage/blob/main/CONTRIBUTING.md) for how to report issues, set up a development environment and open a pull request.
 
 ## Authors
 *   **Pål Vegard Bun Johnsen** ([palVJ](https://github.com/palVJ))
