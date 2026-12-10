@@ -122,38 +122,17 @@
 \draw[inherit] (array.north) -- (dm-members.south -| array.north);
 
 % =============================================
-% Safety cage methods: two columns under SafetyCage
+% Safety cage methods: one box with a few examples under SafetyCage
 % =============================================
-\node[concrete] (msp) at (6.1, -6.3) {MSP};
-\node[concrete] (doc) at (6.1, -7.2) {DOCTOR};
-\node[concrete] (mah) at (6.1, -8.1) {Mahalanobis};
-\node[concrete] (spa) at (6.1, -9.0) {SPARDACUS};
-\node[concrete] (red) at (10.3, -6.3) {RED};
-\node[concrete] (lp)  at (10.3, -7.2) {LinearProbe};
-\node[concrete] (rb)  at (10.3, -8.1) {RandomBaseline};
-\node[concrete] (sr)  at (10.3, -9.0) {SpardacusRegressor$^\ddagger$};
-
-\coordinate (left-trunk) at (4.0, 0);
-\coordinate (right-trunk) at (8.2, 0);
-\coordinate (bus) at (0, -5.7);
-\foreach \n in {msp, doc, mah, spa} {
-    \draw[thick] (\n.west) -- (\n.west -| left-trunk);
-}
-\foreach \n in {red, lp, rb, sr} {
-    \draw[thick] (\n.west) -- (\n.west -| right-trunk);
-}
-\draw[thick] (spa.west -| left-trunk) -- (bus -| left-trunk);
-\draw[thick] (sr.west -| right-trunk) -- (bus -| right-trunk);
-\draw[thick] (bus -| left-trunk) -- (bus -| right-trunk);
-\draw[inherit] (bus -| sc-name.south) -- (sc-members.south);
+\node[concrete, align=center, inner sep=5pt] (methods) at (8, -6.6) {MSP\\SPARDACUS\\\dots};
+\draw[inherit] (methods.north) -- (sc-members.south);
 
 % =============================================
 % Legend
 % =============================================
-\node[font=\scriptsize, anchor=north west, align=left] at (-2.6, -9.8) {
+\node[font=\scriptsize, anchor=north west, align=left] at (-2.6, -8.2) {
     $^*$ abstract (subclass must implement)\qquad
-    $^\dagger$ not in the base class; needed by MSP, DOCTOR and RED\qquad
-    $^\ddagger$ experimental, for regression models
+    $^\dagger$ not in the base class; needed by MSP, DOCTOR and RED
 };
 
 \end{tikzpicture}
