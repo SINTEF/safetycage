@@ -117,7 +117,8 @@ Damage types and strengths follow CIFAR-10-C (Hendrycks & Dietterich, 2019):
 | `pixelate` (downscale factor) | 0.95, 0.9, 0.85, 0.75, 0.65 |
 
 The datasets live in `examples/06-distribution-shift/shift_datasets.py`, and
-the matching tutorial is `examples/06-distribution-shift/tutorial.ipynb`.
+the tutorials are `examples/06-distribution-shift/tutorial.ipynb` (CNN) and
+`tutorial_convnext.ipynb` (ConvNeXt, with a strong-noise comparison).
 
 **Scoring.** For every image the question is "is the model's prediction
 wrong?". A flagged wrong prediction is a true positive, a flagged right one
