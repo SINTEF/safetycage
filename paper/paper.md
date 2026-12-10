@@ -117,12 +117,14 @@ Future development includes extending `Safetycage` to regression tasks, where a 
 
 # AI Usage Disclosure
 
-Generative AI tools were used to create some of the docstrings and documentation of this software. All generated material has been verified by the authors.
+The authours disclose the usage of AI models, specifically Claude Opus 4.8, 5.0 and 5.5 with the Claude code harness from Anthropic. The AI models have assisted in writing code, such as methods and tests, and also general structuring and refactoring. 
+
+The authors have validated all code, and have been the ulitmate decision makers and designers during software development of SafetyCage.
 
 # Acknowledgements
 
-This work was supported by the Research Council of Norway through projects EXAIGON (grant no. XXX) and THEMIS (grant no. XXX), and by SINTEF internal funding.
+This work was supported by the Research Council of Norway through Horizon Europe projects EXAIGON (grant no. 304843) and THEMIS 5.0 (grant no. 101121042), and by SINTEF internal funding.
 
-We acknowledge contributions from Pål Johnsen and Filippo Remonato for developing two new misclassification methods, namely Mahalanobis and SPARDACUS.
+We aknowledge our previous colleague Filippo Remonato and interns from Waterloo University Shawn Benedict, Albert Ndur-Osei, and Julia Qiu, for their contribution on the code base and development of SPARDACUS and Mahalanobis misclassification detectors.
 
 # References
