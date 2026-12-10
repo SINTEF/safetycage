@@ -159,7 +159,7 @@ class TestREDInit:
         model_module, data_module = modules
         red = RED(model_module, data_module)
         assert red.num_inducing_points == 500
-        assert red.training_iterations == 100
+        assert red.training_iterations == 20
         assert red.learning_rate == 0.01
         assert red.batch_size == 256
 
